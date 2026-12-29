@@ -36,7 +36,7 @@ import java.util.UUID;
 
 public final class SculkItems extends JavaPlugin implements Listener {
 
-    private static final long CROSSBOW_COOLDOWN = 120_000L;
+    private static final long CROSSBOW_COOLDOWN = 86_000L;
     private static final long SWORD_COOLDOWN = 60_000L;
     private static final int EXPLOSIONS = 10;     // как 10 вагонеток
     private static final float POWER = 4.0f;      // сила одной вагонетки с TNT
@@ -83,8 +83,23 @@ public final class SculkItems extends JavaPlugin implements Listener {
     }
 
     private ItemStack sculkCrossbow() {
-        return createItem(Material.CROSSBOW, crossbowKey, "Скалковый арбалет",
-                NamedTextColor.DARK_AQUA, "Взрывные стрелы. Перезарядка 120 сек.");
+        ItemStack item = createItem(Material.CROSSBOW, crossbowKey, "Скалковый арбалет",
+                NamedTextColor.AQUA, "");
+        ItemMeta meta = item.getItemMeta();
+        meta.lore(List.of(
+                loreLine(Component.text("ПКМ: Способность ", NamedTextColor.WHITE)
+                        .append(Component.text("звуковой удар", NamedTextColor.AQUA))),
+                loreLine(Component.text("Стрелы создают мощный звуковой взрыв",
+                        NamedTextColor.WHITE)),
+                Component.empty(),
+                loreLine(Component.text("Перезарядка ", NamedTextColor.WHITE)
+                        .append(Component.text("86 сек", NamedTextColor.YELLOW)))));
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private Component loreLine(Component line) {
+        return line.decoration(TextDecoration.ITALIC, false);
     }
 
     private ItemStack totemSword() {
@@ -105,9 +120,9 @@ public final class SculkItems extends JavaPlugin implements Listener {
         getServer().addRecipe(crossbow);
 
         ShapedRecipe sword = new ShapedRecipe(swordKey, totemSword());
-        sword.shape("ATA", "DSD", "ATA");
-        sword.setIngredient('A', Material.GOLDEN_APPLE);
-        sword.setIngredient('T', Material.TOTEM_OF_UNDYING);
+        sword.shape("BAB", "DSD", "BAB");
+        sword.setIngredient('B', Material.DIAMOND_BLOCK);
+        sword.setIngredient('A', Material.ENCHANTED_GOLDEN_APPLE);
         sword.setIngredient('D', Material.MUSIC_DISC_13);
         sword.setIngredient('S', Material.NETHERITE_SWORD);
         getServer().addRecipe(sword);
@@ -277,6 +292,10 @@ public final class SculkItems extends JavaPlugin implements Listener {
 
         arrow.getPersistentDataContainer().remove(arrowKey);
         Location loc = arrow.getLocation();
+        // Звуковой удар, как у Хранителя
+        loc.getWorld().spawnParticle(Particle.SONIC_BOOM, loc, 12, 2.0, 2.0, 2.0, 0);
+        loc.getWorld().playSound(loc, Sound.ENTITY_WARDEN_SONIC_BOOM, 4f, 1f);
+
         for (int i = 0; i < EXPLOSIONS; i++) {
             loc.getWorld().createExplosion(loc, POWER, false, true, arrow);
         }
