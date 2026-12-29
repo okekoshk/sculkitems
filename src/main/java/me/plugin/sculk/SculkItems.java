@@ -61,6 +61,8 @@ public final class SculkItems extends JavaPlugin implements Listener {
         meta.lore(List.of(Component.text(lore, NamedTextColor.GRAY)));
         meta.getPersistentDataContainer().set(key, PersistentDataType.BYTE, (byte) 1);
         meta.setEnchantmentGlintOverride(true);
+        meta.setUnbreakable(true);      // не ломается
+        meta.setItemModel(key);         // модель из ресурспака
         item.setItemMeta(meta);
         return item;
     }
