@@ -1,6 +1,5 @@
 package me.plugin.sculk;
 
-import com.destroystokyo.paper.event.player.PlayerJumpEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.*;
@@ -13,6 +12,12 @@ import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.EquipmentSlotGroup;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.attribute.Attribute;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.util.Vector;
 
@@ -23,9 +28,9 @@ public final class Blades implements Listener {
 
     private static final double TELEPORT_DISTANCE = 15.0;
     private static final long KATANA_COOLDOWN = 12_000L;
-    private static final long SKY_DURATION = 12_000L;
-    private static final long SKY_COOLDOWN = 60_000L;
-    private static final Material PLATFORM = Material.WHITE_CONCRETE;
+    private static final long SKY_DURATION = 10_000L;
+    private static final long SKY_COOLDOWN = 50_000L;
+    private static final Material PLATFORM = Material.SNOW_BLOCK;
 
     private record Walk(World world, int level, long until) {}
 
@@ -52,8 +57,46 @@ public final class Blades implements Listener {
     }
 
     ItemStack skySword() {
-        return plugin.createItem(Material.NETHERITE_SWORD, skyKey, "Небеска",
-                NamedTextColor.AQUA, "Прыжок: 12 сек. ходьбы по воздуху. Перезарядка 60 сек.");
+        ItemStack item = plugin.createItem(Material.DIAMOND_SWORD, skyKey, "Небесный Меч",
+                NamedTextColor.WHITE, "");
+        ItemMeta meta = item.getItemMeta();
+        meta.lore(List.of(
+                line("ПКМ: Способность «Облачная походка»", NamedTextColor.GREEN),
+                line("Создаёт под ногами снег для ходьбы по воздуху", NamedTextColor.GRAY),
+                line("Длительность: 10 сек", NamedTextColor.YELLOW),
+                line("Перезарядка: 50 сек", NamedTextColor.YELLOW),
+                line("Пассивная способность «Перо»", NamedTextColor.RED),
+                line("Нет урона от падения, если меч в основной руке", NamedTextColor.GRAY)));
+
+        // Урон 7.5, скорость атаки 1.6, скорость передвижения +15%
+        modifier(meta, Attribute.ATTACK_DAMAGE, "sky_damage", 6.5,
+                AttributeModifier.Operation.ADD_NUMBER);
+        modifier(meta, Attribute.ATTACK_SPEED, "sky_attack_speed", -2.4,
+                AttributeModifier.Operation.ADD_NUMBER);
+        modifier(meta, Attribute.MOVEMENT_SPEED, "sky_speed", 0.15,
+                AttributeModifier.Operation.ADD_SCALAR);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private Component line(String text, NamedTextColor color) {
+        return Component.text(text, color).decoration(TextDecoration.ITALIC, false);
+    }
+
+    private void modifier(ItemMeta meta, Attribute attribute, String name, double amount,
+                          AttributeModifier.Operation operation) {
+        meta.addAttributeModifier(attribute, new AttributeModifier(
+                new NamespacedKey(plugin, name), amount, operation, EquipmentSlotGroup.MAINHAND));
+    }
+
+    // Пассивная способность «Перо»
+    @EventHandler(ignoreCancelled = true)
+    public void onFall(EntityDamageEvent event) {
+        if (event.getCause() == EntityDamageEvent.DamageCause.FALL
+                && event.getEntity() instanceof Player player
+                && plugin.has(player.getInventory().getItemInMainHand(), skyKey)) {
+            event.setCancelled(true);
+        }
     }
 
     private void registerRecipes() {
@@ -81,7 +124,12 @@ public final class Blades implements Listener {
     public void onUse(PlayerInteractEvent event) {
         Action action = event.getAction();
         if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) return;
-        if (event.getHand() != EquipmentSlot.HAND || !plugin.has(event.getItem(), katanaKey)) return;
+        if (event.getHand() != EquipmentSlot.HAND) return;
+        if (plugin.has(event.getItem(), skyKey)) {
+            activateSky(event.getPlayer());
+            return;
+        }
+        if (!plugin.has(event.getItem(), katanaKey)) return;
 
         Player player = event.getPlayer();
         long left = katanaCd.getOrDefault(player.getUniqueId(), 0L) - System.currentTimeMillis();
@@ -117,17 +165,19 @@ public final class Blades implements Listener {
 
     // ---------- Небеска (пассивная) ----------
 
-    @EventHandler(ignoreCancelled = true)
-    public void onJump(PlayerJumpEvent event) {
-        Player player = event.getPlayer();
-        if (!plugin.has(player.getInventory().getItemInMainHand(), skyKey)) return;
-
+    private void activateSky(Player player) {
         long now = System.currentTimeMillis();
-        if (skyCd.getOrDefault(player.getUniqueId(), 0L) > now) return;
-
+        long left = skyCd.getOrDefault(player.getUniqueId(), 0L) - now;
+        if (left > 0) {
+            if (!walking.containsKey(player.getUniqueId())) {
+                player.sendActionBar(Component.text(
+                        "Перезарядка: " + (left + 999) / 1000 + " сек.", NamedTextColor.RED));
+            }
+            return;
+        }
         skyCd.put(player.getUniqueId(), now + SKY_COOLDOWN);
         walking.put(player.getUniqueId(), new Walk(player.getWorld(),
-                event.getFrom().getBlockY(), now + SKY_DURATION));
+                player.getLocation().getBlockY() - 1, now + SKY_DURATION));
     }
 
     private void tick() {
@@ -138,28 +188,41 @@ public final class Blades implements Listener {
             Map.Entry<UUID, Walk> entry = walkers.next();
             Walk walk = entry.getValue();
             Player player = Bukkit.getPlayer(entry.getKey());
-            if (player == null || now >= walk.until() || !player.getWorld().equals(walk.world())) {
+            if (player == null || player.isDead() || now >= walk.until()
+                    || !player.getWorld().equals(walk.world())) {
                 walkers.remove();
                 continue;
             }
 
+            player.sendActionBar(Component.text("Небесный шаг: "
+                    + (walk.until() - now + 999) / 1000 + " сек.", NamedTextColor.AQUA));
+
             Location loc = player.getLocation();
-            if (loc.getY() < walk.level() + 1) continue; // ставим только под ногами
+            int level = walk.level();
+            Block below = loc.clone().subtract(0, 0.1, 0).getBlock();
+
+            if (loc.getY() >= level + 2) {
+                level++;                  // прыгнул выше - пол поднимается
+            } else if (loc.getY() < level && below.getType().isSolid()
+                    && !platform.containsKey(below)) {
+                level = loc.getBlockY() - 1;  // спустился на землю - пол ниже
+            }
+            if (level != walk.level()) {
+                entry.setValue(new Walk(walk.world(), level, walk.until()));
+            }
+
+            if (loc.getY() < level + 1) continue; // ставим только под ногами
 
             for (int x = -1; x <= 1; x++) {
                 for (int z = -1; z <= 1; z++) {
                     Block block = walk.world().getBlockAt(
-                            loc.getBlockX() + x, walk.level(), loc.getBlockZ() + z);
+                            loc.getBlockX() + x, level, loc.getBlockZ() + z);
                     if (block.getType().isAir()) {
                         block.setType(PLATFORM, false);
-                        platform.put(block, Math.min(now + 1000, walk.until()));
-                    } else if (platform.containsKey(block)) {
-                        platform.put(block, Math.min(now + 1000, walk.until()));
+                        platform.put(block, walk.until()); // дорожка до конца способности
                     }
                 }
             }
-            player.sendActionBar(Component.text("Небесный шаг: "
-                    + (walk.until() - now + 999) / 1000 + " сек.", NamedTextColor.AQUA));
         }
 
         Iterator<Map.Entry<Block, Long>> blocks = platform.entrySet().iterator();
