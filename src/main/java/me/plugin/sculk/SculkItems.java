@@ -44,6 +44,7 @@ public final class SculkItems extends JavaPlugin implements Listener {
     private final Map<UUID, Long> crossbowCd = new HashMap<>();
     private final Map<UUID, Long> swordCd = new HashMap<>();
 
+    private Blades blades;
     private NamespacedKey crossbowKey;
     private NamespacedKey swordKey;
     private NamespacedKey arrowKey;
@@ -55,11 +56,18 @@ public final class SculkItems extends JavaPlugin implements Listener {
         arrowKey = new NamespacedKey(this, "sculk_arrow");
         getServer().getPluginManager().registerEvents(this, this);
         registerRecipes();
+        blades = new Blades(this);
+        getServer().getPluginManager().registerEvents(blades, this);
+    }
+
+    @Override
+    public void onDisable() {
+        if (blades != null) blades.removeAll();
     }
 
     // ---------- Предметы ----------
 
-    private ItemStack createItem(Material material, NamespacedKey key, String name,
+    ItemStack createItem(Material material, NamespacedKey key, String name,
                                  NamedTextColor color, String lore) {
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
@@ -110,7 +118,8 @@ public final class SculkItems extends JavaPlugin implements Listener {
     private NamespacedKey ourRecipe(Recipe recipe) {
         if (!(recipe instanceof Keyed keyed)) return null;
         NamespacedKey key = keyed.getKey();
-        return key.equals(crossbowKey) || key.equals(swordKey) ? key : null;
+        return key.equals(crossbowKey) || key.equals(swordKey)
+                || key.equals(blades.katanaKey) || key.equals(blades.skyKey) ? key : null;
     }
 
     private boolean isCrafted(NamespacedKey key) {
@@ -155,7 +164,7 @@ public final class SculkItems extends JavaPlugin implements Listener {
         }
     }
 
-    private boolean has(ItemStack item, NamespacedKey key) {
+    boolean has(ItemStack item, NamespacedKey key) {
         return item != null && item.hasItemMeta()
                 && item.getItemMeta().getPersistentDataContainer()
                        .has(key, PersistentDataType.BYTE);
@@ -185,6 +194,10 @@ public final class SculkItems extends JavaPlugin implements Listener {
             item = sculkCrossbow();
         } else if (args[0].equalsIgnoreCase("sword")) {
             item = totemSword();
+        } else if (args[0].equalsIgnoreCase("katana")) {
+            item = blades.katana();
+        } else if (args[0].equalsIgnoreCase("sky")) {
+            item = blades.skySword();
         } else {
             return false;
         }
