@@ -1,0 +1,12 @@
+name: SculkItems
+version: '1.0'
+main: me.plugin.sculk.SculkItems
+api-version: '1.21'
+commands:
+  sculkgive:
+    description: Выдать предмет
+    usage: /sculkgive <crossbow|sword> [игрок]
+    permission: sculkitems.give
+permissions:
+  sculkitems.give:
+    default: op
