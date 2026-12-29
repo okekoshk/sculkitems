@@ -17,6 +17,12 @@ import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Recipe;
+import org.bukkit.event.inventory.PrepareItemCraftEvent;
+import org.bukkit.event.inventory.CraftItemEvent;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.block.CrafterCraftEvent;
+import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -48,6 +54,7 @@ public final class SculkItems extends JavaPlugin implements Listener {
         swordKey = new NamespacedKey(this, "totem_sword");
         arrowKey = new NamespacedKey(this, "sculk_arrow");
         getServer().getPluginManager().registerEvents(this, this);
+        registerRecipes();
     }
 
     // ---------- Предметы ----------
@@ -67,6 +74,87 @@ public final class SculkItems extends JavaPlugin implements Listener {
         return item;
     }
 
+    private ItemStack sculkCrossbow() {
+        return createItem(Material.CROSSBOW, crossbowKey, "Скалковый арбалет",
+                NamedTextColor.DARK_AQUA, "Взрывные стрелы. Перезарядка 120 сек.");
+    }
+
+    private ItemStack totemSword() {
+        return createItem(Material.NETHERITE_SWORD, swordKey, "Меч-тотем",
+                NamedTextColor.GOLD, "ПКМ: эффект тотема. Перезарядка 60 сек.");
+    }
+
+    // ---------- Крафты ----------
+
+    private void registerRecipes() {
+        ShapedRecipe crossbow = new ShapedRecipe(crossbowKey, sculkCrossbow());
+        crossbow.shape("ASA", "ECE", "ADA");
+        crossbow.setIngredient('A', Material.ENCHANTED_GOLDEN_APPLE);
+        crossbow.setIngredient('S', Material.SCULK_SHRIEKER);
+        crossbow.setIngredient('E', Material.ECHO_SHARD);
+        crossbow.setIngredient('C', Material.CROSSBOW);
+        crossbow.setIngredient('D', Material.MUSIC_DISC_5);
+        getServer().addRecipe(crossbow);
+
+        ShapedRecipe sword = new ShapedRecipe(swordKey, totemSword());
+        sword.shape("ATA", "DSD", "ATA");
+        sword.setIngredient('A', Material.GOLDEN_APPLE);
+        sword.setIngredient('T', Material.TOTEM_OF_UNDYING);
+        sword.setIngredient('D', Material.MUSIC_DISC_13);
+        sword.setIngredient('S', Material.NETHERITE_SWORD);
+        getServer().addRecipe(sword);
+    }
+
+    // ---------- Крафт только 1 раз на сервере ----------
+
+    private NamespacedKey ourRecipe(Recipe recipe) {
+        if (!(recipe instanceof Keyed keyed)) return null;
+        NamespacedKey key = keyed.getKey();
+        return key.equals(crossbowKey) || key.equals(swordKey) ? key : null;
+    }
+
+    private boolean isCrafted(NamespacedKey key) {
+        return getConfig().getBoolean("crafted." + key.getKey());
+    }
+
+    @EventHandler
+    public void onPrepare(PrepareItemCraftEvent event) {
+        NamespacedKey key = ourRecipe(event.getRecipe());
+        if (key != null && isCrafted(key)) {
+            event.getInventory().setResult(null);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onCraft(CraftItemEvent event) {
+        NamespacedKey key = ourRecipe(event.getRecipe());
+        if (key == null) return;
+
+        // Только обычный клик с пустым курсором, чтобы нельзя было сделать несколько
+        boolean normalClick = (event.getClick() == ClickType.LEFT
+                || event.getClick() == ClickType.RIGHT)
+                && event.getCursor().getType().isAir();
+
+        if (isCrafted(key) || !normalClick) {
+            event.setCancelled(true);
+            if (!isCrafted(key)) {
+                event.getWhoClicked().sendMessage("Заберите предмет обычным кликом.");
+            }
+            return;
+        }
+
+        getConfig().set("crafted." + key.getKey(), true);
+        saveConfig();
+    }
+
+    // Крафтер (блок автокрафта) эти предметы не делает
+    @EventHandler(ignoreCancelled = true)
+    public void onCrafter(CrafterCraftEvent event) {
+        if (ourRecipe(event.getRecipe()) != null) {
+            event.setCancelled(true);
+        }
+    }
+
     private boolean has(ItemStack item, NamespacedKey key) {
         return item != null && item.hasItemMeta()
                 && item.getItemMeta().getPersistentDataContainer()
@@ -77,6 +165,14 @@ public final class SculkItems extends JavaPlugin implements Listener {
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length < 1) return false;
 
+        // /sculkgive reset - снова разрешить крафт
+        if (args[0].equalsIgnoreCase("reset")) {
+            getConfig().set("crafted", null);
+            saveConfig();
+            sender.sendMessage("Крафты снова доступны.");
+            return true;
+        }
+
         Player target = args.length > 1 ? Bukkit.getPlayerExact(args[1])
                 : sender instanceof Player p ? p : null;
         if (target == null) {
@@ -86,11 +182,9 @@ public final class SculkItems extends JavaPlugin implements Listener {
 
         ItemStack item;
         if (args[0].equalsIgnoreCase("crossbow")) {
-            item = createItem(Material.CROSSBOW, crossbowKey, "Скалковый арбалет",
-                    NamedTextColor.DARK_AQUA, "Взрывные стрелы. Перезарядка 120 сек.");
+            item = sculkCrossbow();
         } else if (args[0].equalsIgnoreCase("sword")) {
-            item = createItem(Material.NETHERITE_SWORD, swordKey, "Меч-тотем",
-                    NamedTextColor.GOLD, "ПКМ: эффект тотема. Перезарядка 60 сек.");
+            item = totemSword();
         } else {
             return false;
         }
