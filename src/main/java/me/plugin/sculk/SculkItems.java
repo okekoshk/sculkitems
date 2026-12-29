@@ -17,6 +17,9 @@ import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.EquipmentSlotGroup;
+import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.attribute.Attribute;
 import org.bukkit.inventory.Recipe;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.inventory.CraftItemEvent;
@@ -39,7 +42,7 @@ public final class SculkItems extends JavaPlugin implements Listener {
     private static final long CROSSBOW_COOLDOWN = 86_000L;
     private static final long SWORD_COOLDOWN = 60_000L;
     private static final int EXPLOSIONS = 10;     // как 10 вагонеток
-    private static final float POWER = 4.0f;      // сила одной вагонетки с TNT
+    private static final float POWER = 8.0f;      // вдвое сильнее вагонетки с TNT
 
     private final Map<UUID, Long> crossbowCd = new HashMap<>();
     private final Map<UUID, Long> swordCd = new HashMap<>();
@@ -78,6 +81,15 @@ public final class SculkItems extends JavaPlugin implements Listener {
         meta.setEnchantmentGlintOverride(true);
         meta.setUnbreakable(true);      // не ломается
         meta.setItemModel(key);         // модель из ресурспака
+        // Все легендарные мечи бьют на 10 урона
+        if (material.name().endsWith("_SWORD")) {
+            meta.addAttributeModifier(Attribute.ATTACK_DAMAGE, new AttributeModifier(
+                    new NamespacedKey(this, "legend_damage"), 9.0,   // 1 + 9 = 10
+                    AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
+            meta.addAttributeModifier(Attribute.ATTACK_SPEED, new AttributeModifier(
+                    new NamespacedKey(this, "legend_attack_speed"), -2.4,
+                    AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
+        }
         item.setItemMeta(meta);
         return item;
     }

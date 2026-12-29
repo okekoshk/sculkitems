@@ -68,11 +68,7 @@ public final class Blades implements Listener {
                 line("Пассивная способность «Перо»", NamedTextColor.RED),
                 line("Нет урона от падения, если меч в основной руке", NamedTextColor.GRAY)));
 
-        // Урон 7.5, скорость атаки 1.6, скорость передвижения +15%
-        modifier(meta, Attribute.ATTACK_DAMAGE, "sky_damage", 6.5,
-                AttributeModifier.Operation.ADD_NUMBER);
-        modifier(meta, Attribute.ATTACK_SPEED, "sky_attack_speed", -2.4,
-                AttributeModifier.Operation.ADD_NUMBER);
+        // Скорость передвижения +15% (урон 10 задаётся в createItem)
         modifier(meta, Attribute.MOVEMENT_SPEED, "sky_speed", 0.15,
                 AttributeModifier.Operation.ADD_SCALAR);
         item.setItemMeta(meta);
