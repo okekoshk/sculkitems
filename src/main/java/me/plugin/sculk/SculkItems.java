@@ -17,6 +17,16 @@ import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.ArrayList;
+import org.bukkit.util.Vector;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.entity.Item;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.damage.DamageType;
+import org.bukkit.damage.DamageSource;
 import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.attribute.AttributeModifier;
 import org.bukkit.attribute.Attribute;
@@ -41,8 +51,11 @@ public final class SculkItems extends JavaPlugin implements Listener {
 
     private static final long CROSSBOW_COOLDOWN = 86_000L;
     private static final long SWORD_COOLDOWN = 60_000L;
-    private static final int EXPLOSIONS = 10;     // как 10 вагонеток
-    private static final float POWER = 8.0f;      // вдвое сильнее вагонетки с TNT
+    private static final float POWER = 8.0f;           // разрушение блоков
+    private static final double BLAST_DAMAGE = 20.0;   // 10 сердец
+    private static final double BLAST_RADIUS = 6.0;    // радиус урона
+
+    private AbstractArrow explodingArrow;
 
     private final Map<UUID, Long> crossbowCd = new HashMap<>();
     private final Map<UUID, Long> swordCd = new HashMap<>();
@@ -181,6 +194,15 @@ public final class SculkItems extends JavaPlugin implements Listener {
 
         getConfig().set("crafted." + key.getKey(), true);
         saveConfig();
+
+        String name = key.equals(crossbowKey) ? "Скалковый арбалет"
+                : key.equals(swordKey) ? "Меч-тотем"
+                : key.equals(blades.katanaKey) ? "Катанка"
+                : "Небесный Меч";
+        Bukkit.broadcast(Component.text("Игрок ", NamedTextColor.GOLD)
+                .append(Component.text(event.getWhoClicked().getName(), NamedTextColor.WHITE))
+                .append(Component.text(" скрафтил легендарку: ", NamedTextColor.GOLD))
+                .append(Component.text(name, NamedTextColor.AQUA)));
     }
 
     // Крафтер (блок автокрафта) эти предметы не делает
@@ -303,14 +325,57 @@ public final class SculkItems extends JavaPlugin implements Listener {
         if (!arrow.getPersistentDataContainer().has(arrowKey, PersistentDataType.BYTE)) return;
 
         arrow.getPersistentDataContainer().remove(arrowKey);
-        Location loc = arrow.getLocation();
-        // Звуковой удар, как у Хранителя
-        loc.getWorld().spawnParticle(Particle.SONIC_BOOM, loc, 12, 2.0, 2.0, 2.0, 0);
-        loc.getWorld().playSound(loc, Sound.ENTITY_WARDEN_SONIC_BOOM, 4f, 1f);
+        event.setCancelled(true); // сама стрела не бьёт и не отталкивает
 
-        for (int i = 0; i < EXPLOSIONS; i++) {
-            loc.getWorld().createExplosion(loc, POWER, false, true, arrow);
+        Location loc = arrow.getLocation();
+        World world = loc.getWorld();
+        Player shooter = arrow.getShooter() instanceof Player p ? p : null;
+
+        // Цели запоминаем до взрыва
+        Set<LivingEntity> targets = new HashSet<>(loc.getNearbyLivingEntities(BLAST_RADIUS));
+        if (event.getHitEntity() instanceof LivingEntity hit) targets.add(hit);
+        targets.removeIf(t -> t.equals(shooter) || t instanceof ArmorStand);
+
+        // Выброшенные предметы на время взрыва неуязвимы
+        List<Item> items = new ArrayList<>();
+        for (Item item : world.getNearbyEntitiesByType(Item.class, loc, 24)) {
+            if (!item.isInvulnerable()) {
+                item.setInvulnerable(true);
+                items.add(item);
+            }
         }
+
+        world.spawnParticle(Particle.SONIC_BOOM, loc, 12, 2.0, 2.0, 2.0, 0);
+        world.playSound(loc, Sound.ENTITY_WARDEN_SONIC_BOOM, 4f, 1f);
+
+        explodingArrow = arrow;
+        try {
+            world.createExplosion(loc, POWER, false, true, arrow); // только блоки
+        } finally {
+            explodingArrow = null;
+        }
+        items.forEach(item -> item.setInvulnerable(false));
         arrow.remove();
+
+        // Ровно 10 сердец сквозь броню и без отбрасывания
+        DamageSource.Builder source = DamageSource.builder(DamageType.SONIC_BOOM);
+        if (shooter != null) source.withCausingEntity(shooter).withDirectEntity(shooter);
+        DamageSource damage = source.build();
+
+        for (LivingEntity target : targets) {
+            Vector velocity = target.getVelocity();
+            target.setNoDamageTicks(0);
+            target.damage(BLAST_DAMAGE, damage);
+            target.setVelocity(velocity);
+        }
+    }
+
+    // Сам взрыв никого не ранит и не толкает
+    @EventHandler(priority = EventPriority.LOW)
+    public void onBlastDamage(EntityDamageEvent event) {
+        if (explodingArrow != null
+                && explodingArrow.equals(event.getDamageSource().getDirectEntity())) {
+            event.setCancelled(true);
+        }
     }
 }
