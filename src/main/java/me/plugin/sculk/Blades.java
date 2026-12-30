@@ -107,7 +107,7 @@ public final class Blades implements Listener {
         ShapedRecipe sky = new ShapedRecipe(skyKey, skySword());
         sky.shape("FAF", "DSD", "CAC");
         sky.setIngredient('F', Material.FEATHER);
-        sky.setIngredient('A', Material.GOLDEN_APPLE);
+        sky.setIngredient('A', Material.ENCHANTED_GOLDEN_APPLE);
         sky.setIngredient('D', Material.DIAMOND_BLOCK);
         sky.setIngredient('S', Material.NETHERITE_SWORD);
         sky.setIngredient('C', Material.CAKE);
