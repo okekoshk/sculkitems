@@ -7,6 +7,9 @@ import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.boss.BarColor;
+import org.bukkit.boss.BarStyle;
+import org.bukkit.boss.BossBar;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.damage.DamageType;
 import org.bukkit.enchantments.Enchantment;
@@ -46,6 +49,7 @@ public final class Legends implements Listener {
         long until;
         int sneaks;
         long lastSneak;
+        BossBar bar;
     }
 
     private static final class Charges {
@@ -138,7 +142,7 @@ public final class Legends implements Listener {
                     "ПКМ: разоритель и два поборника на 60 сек", "ПКМ по разорителю: сесть верхом",
                     "Перезарядка 180 сек");
             case "villager_staff" -> build(id, Material.STONE_SWORD, NamedTextColor.GREEN,
-                    "Кара небес: ЛКМ, луч с неба (до 40 блоков)", "Перезарядка 55 сек");
+                    "Кара небес: ЛКМ, взрыв с неба (до 40 блоков)", "Перезарядка 55 сек");
             case "warden_lantern" -> build(id, Material.STONE_SWORD, NamedTextColor.DARK_AQUA,
                     "ПКМ: превращение в Мега Вардена", "ЛКМ: мощный взмах руками",
                     "3 раза Shift, глядя вверх: вернуться", "Урон по вам меньше на 80%",
@@ -246,7 +250,8 @@ public final class Legends implements Listener {
 
     private boolean isTarget(Entity entity, Player owner) {
         return entity instanceof LivingEntity && !(entity instanceof ArmorStand)
-                && !entity.equals(owner) && !isFriend(entity, owner);
+                && !entity.equals(owner) && !isFriend(entity, owner)
+                && !plugin.teams().allies(owner, entity);
     }
 
     private boolean isFriend(Entity entity, Player owner) {
@@ -358,6 +363,8 @@ public final class Legends implements Listener {
         if (ThreadLocalRandom.current().nextDouble() >= 0.5) return;
 
         if (event.getHitEntity() instanceof LivingEntity target) {
+            if (trident.getShooter() instanceof Player shooter
+                    && plugin.teams().allies(shooter, target)) return;
             lightning(target);
         } else {
             trident.getWorld().strikeLightningEffect(trident.getLocation());
@@ -494,18 +501,31 @@ public final class Legends implements Listener {
                 : eye.clone().add(eye.getDirection().multiply(40));
 
         world.playSound(point, Sound.BLOCK_BELL_RESONATE, 3f, 1f);
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            for (double y = 0; y <= 25; y += 0.5) {
-                world.spawnParticle(Particle.END_ROD, point.clone().add(0, y, 0), 6,
-                        0.4, 0.1, 0.4, 0.01);
-            }
-            world.strikeLightningEffect(point);
-            for (LivingEntity target : point.getNearbyLivingEntities(4)) {
-                if (isTarget(target, player)) {
-                    hurt(target, 16.0, DamageType.INDIRECT_MAGIC, player);
-                }
-            }
-        }, 15L);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> blast(player, point), 15L);
+    }
+
+    /** Луч силой 5 вагонеток с TNT: без отбрасывания, предметы целы. */
+    private void blast(Player player, Location point) {
+        World world = point.getWorld();
+        for (double y = 0; y <= 25; y += 0.5) {
+            world.spawnParticle(Particle.END_ROD, point.clone().add(0, y, 0), 6,
+                    0.4, 0.1, 0.4, 0.01);
+        }
+        world.strikeLightningEffect(point);
+
+        // Кого и на сколько ранить, считаем до разрушения блоков
+        Map<LivingEntity, Double> damage = new HashMap<>();
+        for (LivingEntity target : point.getNearbyLivingEntities(8)) {
+            if (!isTarget(target, player)) continue;
+            double near = 1 - target.getLocation().distance(point) / 8.0;
+            if (near > 0) damage.put(target, (near * near + near) / 2 * 56 + 1); // как TNT
+        }
+        plugin.breakBlocks(point, 4.0f, 5, player);
+        damage.forEach((target, amount) -> {
+            Vector velocity = target.getVelocity();
+            hurt(target, amount, DamageType.PLAYER_EXPLOSION, player);
+            target.setVelocity(velocity);
+        });
     }
 
     // ---------- Копьё ----------
@@ -617,7 +637,10 @@ public final class Legends implements Listener {
         warden.setCollidable(false);
         warden.setPersistent(false);
         warden.getAttribute(Attribute.SCALE).setBaseValue(1.25);
-        player.hideEntity(plugin, warden); // чтобы модель не закрывала обзор
+        form.bar = Bukkit.createBossBar("Мега Варден", BarColor.BLUE, BarStyle.SOLID);
+        form.bar.addPlayer(player);
+        player.getWorld().spawnParticle(Particle.CLOUD, player.getLocation().add(0, 1.5, 0),
+                80, 1.0, 1.5, 1.0, 0.05);
         form.warden = warden;
         forms.put(player.getUniqueId(), form);
 
@@ -632,6 +655,7 @@ public final class Legends implements Listener {
         Form form = forms.remove(player.getUniqueId());
         if (form == null) return;
         form.warden.remove();
+        form.bar.removeAll();
         player.getAttribute(Attribute.SCALE).removeModifier(scaleKey);
         player.removePotionEffect(PotionEffectType.INVISIBILITY);
         player.updateInventory();
@@ -654,6 +678,13 @@ public final class Legends implements Listener {
     private void swing(Player player) {
         if (!forms.containsKey(player.getUniqueId()) || !ready(player, "swing", 2)) return;
         Vector look = player.getLocation().getDirection().setY(0).normalize();
+        forms.get(player.getUniqueId()).warden.swingMainHand();
+        Location front = player.getLocation().add(look.clone().multiply(3));
+        Material ground = front.clone().subtract(0, 1, 0).getBlock().getType();
+        if (ground.isSolid()) {
+            player.getWorld().spawnParticle(Particle.BLOCK, front.clone().add(0, 0.5, 0),
+                    120, 2.0, 0.5, 2.0, ground.createBlockData());
+        }
         for (LivingEntity target : player.getLocation().getNearbyLivingEntities(6)) {
             if (!isTarget(target, player)) continue;
             Vector to = target.getLocation().toVector()
@@ -703,7 +734,14 @@ public final class Legends implements Listener {
                         || !form.warden.getWorld().equals(player.getWorld())) {
                     revert(player);
                 } else {
-                    form.warden.teleport(player.getLocation());
+                    // Чуть позади, чтобы модель не закрывала обзор от первого лица
+                    Location body = player.getLocation();
+                    Vector back = new Vector(-Math.sin(Math.toRadians(body.getYaw())), 0,
+                            Math.cos(Math.toRadians(body.getYaw()))).multiply(-0.9);
+                    form.warden.teleport(body.add(back));
+                    long left = form.until - now;
+                    form.bar.setProgress(Math.max(0, Math.min(1, left / 60_000.0)));
+                    form.bar.setTitle("Мега Варден: " + (left + 999) / 1000 + " сек.");
                     if (ticks % 5 == 0) showEquipment(player, true);
                 }
             }
@@ -730,15 +768,42 @@ public final class Legends implements Listener {
         }
     }
 
+    private Player nearestPlayer(Player owner) {
+        Player best = null;
+        double bestDistance = 400; // 20 блоков
+        for (Player other : owner.getWorld().getPlayers()) {
+            if (other.equals(owner) || other.isDead() || plugin.teams().allies(owner, other)
+                    || other.getGameMode() == GameMode.CREATIVE
+                    || other.getGameMode() == GameMode.SPECTATOR) continue;
+            double distance = other.getLocation().distanceSquared(owner.getLocation());
+            if (distance < bestDistance) {
+                best = other;
+                bestDistance = distance;
+            }
+        }
+        return best;
+    }
+
     private void command(Player owner, Squad squad) {
         LivingEntity enemy = squad.enemy;
         if (enemy != null && (!enemy.isValid() || enemy.isDead()
-                || !enemy.getWorld().equals(owner.getWorld()))) {
-            squad.enemy = enemy = null;
+                || !enemy.getWorld().equals(owner.getWorld())
+                || enemy.getLocation().distanceSquared(owner.getLocation()) > 1024
+                || plugin.teams().allies(owner, enemy))) {
+            enemy = null;
         }
+        if (enemy == null) enemy = nearestPlayer(owner);
+        squad.enemy = enemy;
         for (Mob mob : squad.mobs) {
             if (!mob.isValid() || !mob.getWorld().equals(owner.getWorld())) continue;
-            if (mob.getPassengers().contains(owner)) continue;
+            if (mob.getPassengers().contains(owner)) {
+                // Разоритель кусает врага рядом, пока на нём едут
+                if (enemy != null
+                        && mob.getLocation().distanceSquared(enemy.getLocation()) < 12) {
+                    mob.attack(enemy);
+                }
+                continue;
+            }
             mob.setTarget(enemy);
             if (enemy == null && mob.getLocation().distanceSquared(owner.getLocation()) > 25) {
                 mob.getPathfinder().moveTo(owner, 1.1);

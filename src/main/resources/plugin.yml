@@ -3,6 +3,9 @@ version: '1.0'
 main: me.plugin.sculk.SculkItems
 api-version: '1.21'
 commands:
+  team:
+    description: Команды игроков
+    usage: /team <create название|invite ник|accept|leave|info>
   sculkgive:
     description: Выдать предмет
     usage: /sculkgive <crossbow|sword|katana|sky|scythe|trident|midas|horn|staff|lantern|spear|reset> [игрок]

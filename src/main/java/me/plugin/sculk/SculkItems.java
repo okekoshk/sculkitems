@@ -25,6 +25,7 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
 import org.bukkit.damage.DamageType;
 import org.bukkit.damage.DamageSource;
 import org.bukkit.inventory.EquipmentSlotGroup;
@@ -55,7 +56,8 @@ public final class SculkItems extends JavaPlugin implements Listener {
     private static final double BLAST_DAMAGE = 20.0;   // 10 сердец
     private static final double BLAST_RADIUS = 6.0;    // радиус урона
 
-    private AbstractArrow explodingArrow;
+    private Entity explodingSource;
+    private Teams teams;
 
     private final Map<UUID, Long> crossbowCd = new HashMap<>();
     private final Map<UUID, Long> swordCd = new HashMap<>();
@@ -74,6 +76,9 @@ public final class SculkItems extends JavaPlugin implements Listener {
         arrowKey = new NamespacedKey(this, "sculk_arrow");
         getServer().getPluginManager().registerEvents(this, this);
         registerRecipes();
+        teams = new Teams(this);
+        getServer().getPluginManager().registerEvents(teams, this);
+        getCommand("team").setExecutor(teams);
         blades = new Blades(this);
         getServer().getPluginManager().registerEvents(blades, this);
         legends = new Legends(this);
@@ -340,27 +345,13 @@ public final class SculkItems extends JavaPlugin implements Listener {
         // Цели запоминаем до взрыва
         Set<LivingEntity> targets = new HashSet<>(loc.getNearbyLivingEntities(BLAST_RADIUS));
         if (event.getHitEntity() instanceof LivingEntity hit) targets.add(hit);
-        targets.removeIf(t -> t.equals(shooter) || t instanceof ArmorStand);
-
-        // Выброшенные предметы на время взрыва неуязвимы
-        List<Item> items = new ArrayList<>();
-        for (Item item : world.getNearbyEntitiesByType(Item.class, loc, 24)) {
-            if (!item.isInvulnerable()) {
-                item.setInvulnerable(true);
-                items.add(item);
-            }
-        }
+        targets.removeIf(t -> t.equals(shooter) || t instanceof ArmorStand
+                || (shooter != null && teams.allies(shooter, t)));
 
         world.spawnParticle(Particle.SONIC_BOOM, loc, 12, 2.0, 2.0, 2.0, 0);
         world.playSound(loc, Sound.ENTITY_WARDEN_SONIC_BOOM, 4f, 1f);
 
-        explodingArrow = arrow;
-        try {
-            world.createExplosion(loc, POWER, false, true, arrow); // только блоки
-        } finally {
-            explodingArrow = null;
-        }
-        items.forEach(item -> item.setInvulnerable(false));
+        breakBlocks(loc, POWER, 1, arrow); // только блоки
         arrow.remove();
 
         // Ровно 10 сердец сквозь броню и без отбрасывания
@@ -376,11 +367,36 @@ public final class SculkItems extends JavaPlugin implements Listener {
         }
     }
 
+    /** Взрывы ломают блоки, но не ранят, не толкают и не уничтожают предметы. */
+    void breakBlocks(Location loc, float power, int count, Entity source) {
+        World world = loc.getWorld();
+        explodingSource = source;
+        try {
+            for (int i = 0; i < count; i++) {
+                List<Item> items = new ArrayList<>();
+                for (Item item : world.getNearbyEntitiesByType(Item.class, loc, 24)) {
+                    if (!item.isInvulnerable()) {
+                        item.setInvulnerable(true);
+                        items.add(item);
+                    }
+                }
+                world.createExplosion(loc, power, false, true, source);
+                items.forEach(item -> item.setInvulnerable(false));
+            }
+        } finally {
+            explodingSource = null;
+        }
+    }
+
+    Teams teams() {
+        return teams;
+    }
+
     // Сам взрыв никого не ранит и не толкает
     @EventHandler(priority = EventPriority.LOW)
     public void onBlastDamage(EntityDamageEvent event) {
-        if (explodingArrow != null
-                && explodingArrow.equals(event.getDamageSource().getDirectEntity())) {
+        if (explodingSource != null
+                && explodingSource.equals(event.getDamageSource().getDirectEntity())) {
             event.setCancelled(true);
         }
     }
