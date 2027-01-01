@@ -16,6 +16,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.persistence.PersistentDataType;
 
 import java.util.*;
@@ -67,6 +68,21 @@ public final class Teams implements CommandExecutor, Listener {
         if (attacker == null || victim == null || attacker.equals(victim)) return;
         String team = teamOf(attacker);
         if (team != null && team.equals(teamOf(victim))) event.setCancelled(true);
+    }
+
+    /** Показывает команду рядом с ником в табе. */
+    private void updateTab() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            String team = teamOf(player.getUniqueId());
+            player.playerListName(team == null ? null
+                    : Component.text("[" + team + "] ", NamedTextColor.AQUA)
+                            .append(Component.text(player.getName(), NamedTextColor.WHITE)));
+        }
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        updateTab();
     }
 
     private void say(CommandSender sender, String text, NamedTextColor color) {
@@ -149,6 +165,7 @@ public final class Teams implements CommandExecutor, Listener {
         } else {
             return false;
         }
+        updateTab();
         return true;
     }
 }

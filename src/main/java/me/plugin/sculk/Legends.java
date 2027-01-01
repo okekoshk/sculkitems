@@ -188,9 +188,9 @@ public final class Legends implements Listener {
         recipe("reaper_scythe", new String[]{"TWA", "IHI", "AWT"},
                 'T', Material.NETHERITE_UPGRADE_SMITHING_TEMPLATE, 'W', Material.SNOW_BLOCK,
                 'A', apple, 'I', Material.NETHERITE_INGOT, 'H', Material.NETHERITE_HOE);
-        recipe("poseidon_trident", new String[]{"NWN", "ATA", "ICI"},
+        recipe("poseidon_trident", new String[]{"NWN", "ATA", "IDI"},
                 'N', Material.NAUTILUS_SHELL, 'W', Material.WATER_BUCKET, 'A', apple,
-                'T', Material.TRIDENT, 'I', Material.NETHERITE_INGOT, 'C', Material.CONDUIT);
+                'T', Material.TRIDENT, 'I', Material.NETHERITE_INGOT, 'D', Material.DIAMOND_BLOCK);
         recipe("midas_sword", new String[]{"GDG", "ASA", "GBG"},
                 'G', Material.GOLDEN_APPLE, 'D', Material.DRAGON_EGG, 'A', apple,
                 'S', Material.GOLDEN_SWORD, 'B', Material.GOLD_BLOCK);
@@ -198,11 +198,11 @@ public final class Legends implements Listener {
                 'O', Material.OMINOUS_BOTTLE, 'X', Material.EXPERIENCE_BOTTLE,
                 'A', Material.IRON_AXE, 'H', Material.GOAT_HORN,
                 'E', Material.EMERALD_BLOCK, 'I', Material.NETHERITE_INGOT);
-        recipe("villager_staff", new String[]{"ABA", "ELE", "ARA"},
+        recipe("villager_staff", new String[]{"ABA", "ELE", "GXG"},
                 'A', apple, 'B', Material.BELL, 'E', Material.EMERALD_BLOCK,
                 'L', new RecipeChoice.MaterialChoice(Material.OXIDIZED_LIGHTNING_ROD,
                         Material.WAXED_OXIDIZED_LIGHTNING_ROD),
-                'R', Material.BLAZE_ROD);
+                'G', Material.GOLDEN_APPLE, 'X', Material.GOLD_BLOCK);
         recipe("warden_lantern", new String[]{"ATA", "SLS", "DBR"},
                 'A', apple,
                 'T', new RecipeChoice.MaterialChoice(
@@ -211,9 +211,9 @@ public final class Legends implements Listener {
                 'S', Material.SCULK_SHRIEKER, 'L', Material.SOUL_LANTERN,
                 'D', Material.MUSIC_DISC_5, 'B', Material.BEACON,
                 'R', Material.RECOVERY_COMPASS);
-        recipe("nautilus_spear", new String[]{"APA", "HSH", "CKC"},
+        recipe("nautilus_spear", new String[]{"APA", "HSH", "IKI"},
                 'A', apple, 'P', Material.PRISMARINE_SHARD, 'H', Material.HEART_OF_THE_SEA,
-                'S', Material.NETHERITE_SPEAR, 'C', Material.PRISMARINE_CRYSTALS,
+                'S', Material.NETHERITE_SPEAR, 'I', Material.NETHERITE_INGOT,
                 'K', Material.KELP);
     }
 
@@ -504,7 +504,7 @@ public final class Legends implements Listener {
         Bukkit.getScheduler().runTaskLater(plugin, () -> blast(player, point), 15L);
     }
 
-    /** Луч силой 5 вагонеток с TNT: без отбрасывания, предметы целы. */
+    /** Луч силой 10 вагонеток с TNT: без отбрасывания, предметы целы. */
     private void blast(Player player, Location point) {
         World world = point.getWorld();
         for (double y = 0; y <= 25; y += 0.5) {
@@ -515,12 +515,12 @@ public final class Legends implements Listener {
 
         // Кого и на сколько ранить, считаем до разрушения блоков
         Map<LivingEntity, Double> damage = new HashMap<>();
-        for (LivingEntity target : point.getNearbyLivingEntities(8)) {
+        for (LivingEntity target : point.getNearbyLivingEntities(10)) {
             if (!isTarget(target, player)) continue;
-            double near = 1 - target.getLocation().distance(point) / 8.0;
-            if (near > 0) damage.put(target, (near * near + near) / 2 * 56 + 1); // как TNT
+            double near = 1 - target.getLocation().distance(point) / 10.0;
+            if (near > 0) damage.put(target, (near * near + near) * 56 + 1); // вдвое сильнее 5
         }
-        plugin.breakBlocks(point, 4.0f, 5, player);
+        plugin.breakBlocks(point, 4.0f, 10, player);
         damage.forEach((target, amount) -> {
             Vector velocity = target.getVelocity();
             hurt(target, amount, DamageType.PLAYER_EXPLOSION, player);
