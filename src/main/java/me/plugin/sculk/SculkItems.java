@@ -61,6 +61,8 @@ public final class SculkItems extends JavaPlugin implements Listener {
     private final Map<UUID, Long> swordCd = new HashMap<>();
 
     private Blades blades;
+    private Legends legends;
+    private final Map<NamespacedKey, String> legendNames = new HashMap<>();
     private NamespacedKey crossbowKey;
     private NamespacedKey swordKey;
     private NamespacedKey arrowKey;
@@ -74,11 +76,19 @@ public final class SculkItems extends JavaPlugin implements Listener {
         registerRecipes();
         blades = new Blades(this);
         getServer().getPluginManager().registerEvents(blades, this);
+        legends = new Legends(this);
+        getServer().getPluginManager().registerEvents(legends, this);
+        legendNames.put(crossbowKey, "Скалковый арбалет");
+        legendNames.put(swordKey, "Меч-тотем");
+        legendNames.put(blades.katanaKey, "Катанка");
+        legendNames.put(blades.skyKey, "Небесный Меч");
+        legendNames.putAll(legends.names());
     }
 
     @Override
     public void onDisable() {
         if (blades != null) blades.removeAll();
+        if (legends != null) legends.removeAll();
     }
 
     // ---------- Предметы ----------
@@ -94,15 +104,14 @@ public final class SculkItems extends JavaPlugin implements Listener {
         meta.setEnchantmentGlintOverride(true);
         meta.setUnbreakable(true);      // не ломается
         meta.setItemModel(key);         // модель из ресурспака
-        // Все легендарные мечи бьют на 10 урона
-        if (material.name().endsWith("_SWORD")) {
-            meta.addAttributeModifier(Attribute.ATTACK_DAMAGE, new AttributeModifier(
-                    new NamespacedKey(this, "legend_damage"), 9.0,   // 1 + 9 = 10
-                    AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
-            meta.addAttributeModifier(Attribute.ATTACK_SPEED, new AttributeModifier(
-                    new NamespacedKey(this, "legend_attack_speed"), -2.4,
-                    AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
-        }
+        // Все легендарки: 9 урона в ведущей руке
+        meta.addAttributeModifier(Attribute.ATTACK_DAMAGE, new AttributeModifier(
+                new NamespacedKey(this, "legend_damage"), 8.0,   // 1 + 8 = 9
+                AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
+        meta.addAttributeModifier(Attribute.ATTACK_SPEED, new AttributeModifier(
+                new NamespacedKey(this, "legend_attack_speed"),
+                material == Material.NETHERITE_SPEAR ? -2.0 : -2.4,
+                AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
         item.setItemMeta(meta);
         return item;
     }
@@ -158,8 +167,7 @@ public final class SculkItems extends JavaPlugin implements Listener {
     private NamespacedKey ourRecipe(Recipe recipe) {
         if (!(recipe instanceof Keyed keyed)) return null;
         NamespacedKey key = keyed.getKey();
-        return key.equals(crossbowKey) || key.equals(swordKey)
-                || key.equals(blades.katanaKey) || key.equals(blades.skyKey) ? key : null;
+        return legendNames.containsKey(key) ? key : null;
     }
 
     private boolean isCrafted(NamespacedKey key) {
@@ -195,10 +203,7 @@ public final class SculkItems extends JavaPlugin implements Listener {
         getConfig().set("crafted." + key.getKey(), true);
         saveConfig();
 
-        String name = key.equals(crossbowKey) ? "Скалковый арбалет"
-                : key.equals(swordKey) ? "Меч-тотем"
-                : key.equals(blades.katanaKey) ? "Катанка"
-                : "Небесный Меч";
+        String name = legendNames.get(key);
         Bukkit.broadcast(Component.text("Игрок ", NamedTextColor.GOLD)
                 .append(Component.text(event.getWhoClicked().getName(), NamedTextColor.WHITE))
                 .append(Component.text(" скрафтил легендарку: ", NamedTextColor.GOLD))
@@ -248,7 +253,8 @@ public final class SculkItems extends JavaPlugin implements Listener {
         } else if (args[0].equalsIgnoreCase("sky")) {
             item = blades.skySword();
         } else {
-            return false;
+            item = legends.byCommand(args[0].toLowerCase());
+            if (item == null) return false;
         }
 
         target.getInventory().addItem(item).values()

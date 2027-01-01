@@ -5,7 +5,7 @@ api-version: '1.21'
 commands:
   sculkgive:
     description: Выдать предмет
-    usage: /sculkgive <crossbow|sword|katana|sky|reset> [игрок]
+    usage: /sculkgive <crossbow|sword|katana|sky|scythe|trident|midas|horn|staff|lantern|spear|reset> [игрок]
     permission: sculkitems.give
 permissions:
   sculkitems.give:
