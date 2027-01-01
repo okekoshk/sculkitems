@@ -703,10 +703,13 @@ public final class Legends implements Listener {
     public void onSneak(PlayerToggleSneakEvent event) {
         Player player = event.getPlayer();
         Form form = forms.get(player.getUniqueId());
-        if (form == null || !event.isSneaking() || player.getLocation().getPitch() > -50) return;
+        // Глядя вверх, 3 раза нажать Shift - снова человек
+        if (form == null || !event.isSneaking() || player.getLocation().getPitch() > -30) return;
         long now = System.currentTimeMillis();
-        form.sneaks = now - form.lastSneak < 1500 ? form.sneaks + 1 : 1;
+        form.sneaks = now - form.lastSneak < 2000 ? form.sneaks + 1 : 1;
         form.lastSneak = now;
+        player.sendActionBar(Component.text("Превращение обратно: " + form.sneaks + "/3",
+                NamedTextColor.AQUA));
         if (form.sneaks >= 3) revert(player);
     }
 

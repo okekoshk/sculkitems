@@ -12,6 +12,7 @@ import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.RecipeChoice;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.event.entity.EntityDamageEvent;
@@ -97,11 +98,14 @@ public final class Blades implements Listener {
 
     private void registerRecipes() {
         ShapedRecipe katana = new ShapedRecipe(katanaKey, katana());
-        katana.shape("AEA", "ESE", "ABA");
-        katana.setIngredient('A', Material.GOLDEN_APPLE);
-        katana.setIngredient('E', Material.ENDER_EYE);
+        katana.shape("ENE", "YSY", "ACA");
+        katana.setIngredient('E', Material.END_STONE);
+        katana.setIngredient('N', Material.NETHERITE_SCRAP);
+        katana.setIngredient('Y', Material.ENDER_EYE);
         katana.setIngredient('S', Material.NETHERITE_SWORD);
-        katana.setIngredient('B', Material.END_STONE);
+        katana.setIngredient('A', Material.ENCHANTED_GOLDEN_APPLE);
+        katana.setIngredient('C', new RecipeChoice.MaterialChoice(
+                Material.POPPED_CHORUS_FRUIT, Material.CHORUS_FRUIT));
         Bukkit.addRecipe(katana);
 
         ShapedRecipe sky = new ShapedRecipe(skyKey, skySword());
