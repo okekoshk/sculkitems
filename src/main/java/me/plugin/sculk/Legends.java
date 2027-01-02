@@ -50,6 +50,7 @@ public final class Legends implements Listener {
         int sneaks;
         long lastSneak;
         BossBar bar;
+        float yaw;
     }
 
     private static final class Charges {
@@ -145,7 +146,7 @@ public final class Legends implements Listener {
                     "Кара небес: ЛКМ, взрыв с неба (до 40 блоков)", "Перезарядка 55 сек");
             case "warden_lantern" -> build(id, Material.STONE_SWORD, NamedTextColor.DARK_AQUA,
                     "ПКМ: превращение в Мега Вардена", "ЛКМ: мощный взмах руками",
-                    "3 раза Shift, глядя вверх: вернуться", "Урон по вам меньше на 80%",
+                    "3 раза Shift, глядя вверх: вернуться", "Урон по вам меньше на 90%",
                     "Длительность 60 сек, перезарядка 240 сек");
             default -> build(id, Material.NETHERITE_SPEAR, NamedTextColor.GOLD,
                     "ЛКМ: рывок наутилуса (во второй руке ПКМ)", "Зарядов 4, заряд копится 6 сек",
@@ -455,7 +456,7 @@ public final class Legends implements Listener {
             return;
         }
         if (forms.containsKey(player.getUniqueId())) {
-            event.setDamage(event.getDamage() * 0.2);
+            event.setDamage(event.getDamage() * 0.1); // проходит только 10% урона
         }
     }
 
@@ -642,6 +643,7 @@ public final class Legends implements Listener {
         player.getWorld().spawnParticle(Particle.CLOUD, player.getLocation().add(0, 1.5, 0),
                 80, 1.0, 1.5, 1.0, 0.05);
         form.warden = warden;
+        form.yaw = player.getLocation().getYaw();
         forms.put(player.getUniqueId(), form);
 
         player.getAttribute(Attribute.SCALE).addTransientModifier(new AttributeModifier(
@@ -737,11 +739,24 @@ public final class Legends implements Listener {
                         || !form.warden.getWorld().equals(player.getWorld())) {
                     revert(player);
                 } else {
+                    // Поворачивается только когда нажаты клавиши ходьбы
+                    Input input = player.getCurrentInput();
+                    if (input.isForward() || input.isBackward()
+                            || input.isLeft() || input.isRight()) {
+                        form.yaw = player.getLocation().getYaw();
+                    }
                     // Чуть позади, чтобы модель не закрывала обзор от первого лица
                     Location body = player.getLocation();
-                    Vector back = new Vector(-Math.sin(Math.toRadians(body.getYaw())), 0,
-                            Math.cos(Math.toRadians(body.getYaw()))).multiply(-0.9);
-                    form.warden.teleport(body.add(back));
+                    body.setYaw(form.yaw);
+                    body.setPitch(0);
+                    body.add(Math.sin(Math.toRadians(form.yaw)) * 0.9, 0,
+                            -Math.cos(Math.toRadians(form.yaw)) * 0.9);
+                    Location now0 = form.warden.getLocation();
+                    // Стоим на месте - модель не двигается
+                    if (now0.distanceSquared(body) > 0.0004
+                            || Math.abs(now0.getYaw() - form.yaw) > 1) {
+                        form.warden.teleport(body);
+                    }
                     long left = form.until - now;
                     form.bar.setProgress(Math.max(0, Math.min(1, left / 60_000.0)));
                     form.bar.setTitle("Мега Варден: " + (left + 999) / 1000 + " сек.");

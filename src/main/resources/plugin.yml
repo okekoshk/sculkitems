@@ -8,7 +8,7 @@ commands:
     usage: /team <create название|invite ник|accept|leave|info>
   sculkgive:
     description: Выдать предмет
-    usage: /sculkgive <crossbow|sword|katana|sky|scythe|trident|midas|horn|staff|lantern|spear|reset> [игрок]
+    usage: /sculkgive <crossbow|sword|katana|sky|scythe|trident|midas|horn|staff|lantern|spear|mirror|reset> [игрок]
     permission: sculkitems.give
 permissions:
   sculkitems.give:

@@ -64,6 +64,7 @@ public final class SculkItems extends JavaPlugin implements Listener {
 
     private Blades blades;
     private Legends legends;
+    private Mirror mirror;
     private final Map<NamespacedKey, String> legendNames = new HashMap<>();
     private NamespacedKey crossbowKey;
     private NamespacedKey swordKey;
@@ -88,6 +89,9 @@ public final class SculkItems extends JavaPlugin implements Listener {
         legendNames.put(blades.katanaKey, "Катанка");
         legendNames.put(blades.skyKey, "Небесный Меч");
         legendNames.putAll(legends.names());
+        mirror = new Mirror(this);
+        getServer().getPluginManager().registerEvents(mirror, this);
+        legendNames.put(mirror.mirrorKey, "Зеркало Иллюзора");
     }
 
     @Override
@@ -223,6 +227,12 @@ public final class SculkItems extends JavaPlugin implements Listener {
         }
     }
 
+    boolean isLegendary(ItemStack item) {
+        // само зеркало копировать нельзя
+        return legendNames.keySet().stream()
+                .anyMatch(key -> !key.equals(mirror.mirrorKey) && has(item, key));
+    }
+
     boolean has(ItemStack item, NamespacedKey key) {
         return item != null && item.hasItemMeta()
                 && item.getItemMeta().getPersistentDataContainer()
@@ -258,7 +268,8 @@ public final class SculkItems extends JavaPlugin implements Listener {
         } else if (args[0].equalsIgnoreCase("sky")) {
             item = blades.skySword();
         } else {
-            item = legends.byCommand(args[0].toLowerCase());
+            item = args[0].equalsIgnoreCase("mirror") ? mirror.item()
+                    : legends.byCommand(args[0].toLowerCase());
             if (item == null) return false;
         }
 
