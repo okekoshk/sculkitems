@@ -65,7 +65,8 @@ public final class Mirror implements Listener {
         List<Component> lore = new ArrayList<>();
         for (String line : List.of("ПКМ по игроку: способность «Двойник»",
                 "Копирует его последнюю легендарку",
-                "навсегда, пока вы не выбросите зеркало",
+                "Зеркало превращается в неё навсегда,",
+                "пока вы его не выбросите",
                 "Перезарядка 60 сек")) {
             lore.add(Component.text(line, NamedTextColor.GRAY)
                     .decoration(TextDecoration.ITALIC, false));
@@ -99,10 +100,8 @@ public final class Mirror implements Listener {
             return;
         }
 
-        Location eye = player.getEyeLocation();
-        RayTraceResult hit = player.getWorld().rayTraceEntities(eye, eye.getDirection(), 15, 0.5,
-                e -> e instanceof Player && !e.equals(player));
-        if (hit == null || !(hit.getHitEntity() instanceof Player target)) {
+        Player target = aimed(player);
+        if (target == null) {
             say(player, "Наведитесь на игрока", NamedTextColor.RED);
             return;
         }
@@ -118,19 +117,20 @@ public final class Mirror implements Listener {
                 player.getUniqueId().toString());
         copy.setItemMeta(meta);
 
-        removeCopies(player); // копия всегда одна
-        player.getInventory().addItem(copy).values().forEach(rest ->
-                say(player, "Нет места в инвентаре", NamedTextColor.RED));
+        player.getInventory().setItemInMainHand(copy); // зеркало превращается в легендарку
         cooldowns.put(player.getUniqueId(), now + COOLDOWN);
         player.playSound(player.getLocation(), Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 1f, 1f);
+        for (Player at : List.of(target, player)) {
+            at.getWorld().spawnParticle(Particle.WITCH, at.getLocation().add(0, 1, 0), 60,
+                    0.5, 0.8, 0.5, 0.05);
+        }
     }
 
-    private void removeCopies(Player player) {
-        ItemStack[] contents = player.getInventory().getContents();
-        for (int i = 0; i < contents.length; i++) {
-            if (isCopy(contents[i])) player.getInventory().setItem(i, null);
-        }
-        if (isCopy(player.getItemOnCursor())) player.setItemOnCursor(null);
+    private Player aimed(Player player) {
+        Location eye = player.getEyeLocation();
+        RayTraceResult hit = player.getWorld().rayTraceEntities(eye, eye.getDirection(), 15, 0.5,
+                e -> e instanceof Player && !e.equals(player));
+        return hit != null && hit.getHitEntity() instanceof Player target ? target : null;
     }
 
     private void tick() {
@@ -140,36 +140,39 @@ public final class Mirror implements Listener {
                 last.put(player.getUniqueId(), hand.clone());
             }
 
-            boolean hasMirror = plugin.has(player.getItemOnCursor(), mirrorKey);
-            ItemStack[] contents = player.getInventory().getContents();
-            for (ItemStack item : contents) {
-                if (plugin.has(item, mirrorKey)) hasMirror = true;
+            // Пока в руке зеркало, показываем, что можно скопировать
+            if (plugin.has(hand, mirrorKey)) {
+                Player target = aimed(player);
+                ItemStack seen = target == null ? null : last.get(target.getUniqueId());
+                if (seen != null) {
+                    player.sendActionBar(seen.getItemMeta().displayName());
+                }
             }
-            // Чужие копии и копии без зеркала исчезают
+
+            // Чужая копия превращается обратно в зеркало
+            ItemStack[] contents = player.getInventory().getContents();
             for (int i = 0; i < contents.length; i++) {
                 if (!isCopy(contents[i])) continue;
                 String owner = contents[i].getItemMeta().getPersistentDataContainer()
                         .get(copyKey, PersistentDataType.STRING);
-                if (!hasMirror || !player.getUniqueId().toString().equals(owner)) {
-                    player.getInventory().setItem(i, null);
+                if (!player.getUniqueId().toString().equals(owner)) {
+                    player.getInventory().setItem(i, item());
                 }
             }
         }
     }
 
+    // Выбросили или умерли - копия пропадает, остаётся само зеркало
     @EventHandler(ignoreCancelled = true)
     public void onDrop(PlayerDropItemEvent event) {
-        ItemStack dropped = event.getItemDrop().getItemStack();
-        if (isCopy(dropped)) {
-            event.getItemDrop().remove();
-        } else if (plugin.has(dropped, mirrorKey)) {
-            removeCopies(event.getPlayer());
+        if (isCopy(event.getItemDrop().getItemStack())) {
+            event.getItemDrop().setItemStack(item());
         }
     }
 
     @EventHandler
     public void onDeath(PlayerDeathEvent event) {
-        event.getDrops().removeIf(this::isCopy);
+        event.getDrops().replaceAll(drop -> isCopy(drop) ? item() : drop);
     }
 
     // Копию нельзя пустить в крафт или положить в рамку
