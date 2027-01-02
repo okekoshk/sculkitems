@@ -3,12 +3,15 @@ version: '1.0'
 main: me.plugin.sculk.SculkItems
 api-version: '1.21'
 commands:
+  oktiv:
+    description: Сундук с кинжалом в случайном месте
+    permission: sculkitems.give
   team:
     description: Команды игроков
     usage: /team <create название|invite ник|accept|leave|info>
   sculkgive:
     description: Выдать предмет
-    usage: /sculkgive <crossbow|sword|katana|sky|scythe|trident|midas|horn|staff|lantern|spear|mirror|reset> [игрок]
+    usage: /sculkgive <crossbow|sword|katana|sky|scythe|trident|midas|horn|staff|lantern|spear|mirror|dagger|reset> [игрок]
     permission: sculkitems.give
 permissions:
   sculkitems.give:

@@ -13,6 +13,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityShootBowEvent;
+import org.bukkit.event.entity.ItemSpawnEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -80,10 +81,12 @@ public final class SculkItems extends JavaPlugin implements Listener {
         teams = new Teams(this);
         getServer().getPluginManager().registerEvents(teams, this);
         getCommand("team").setExecutor(teams);
+        getServer().getScheduler().runTaskTimer(this, this::pullLegendaries, 2L, 2L);
         blades = new Blades(this);
         getServer().getPluginManager().registerEvents(blades, this);
         legends = new Legends(this);
         getServer().getPluginManager().registerEvents(legends, this);
+        getCommand("oktiv").setExecutor(new Oktiv(legends));
         legendNames.put(crossbowKey, "Скалковый арбалет");
         legendNames.put(swordKey, "Меч-тотем");
         legendNames.put(blades.katanaKey, "Катанка");
@@ -115,11 +118,14 @@ public final class SculkItems extends JavaPlugin implements Listener {
         meta.setItemModel(key);         // модель из ресурспака
         // Все легендарки: 9 урона в ведущей руке
         meta.addAttributeModifier(Attribute.ATTACK_DAMAGE, new AttributeModifier(
-                new NamespacedKey(this, "legend_damage"), 8.0,   // 1 + 8 = 9
+                new NamespacedKey(this, "legend_damage"),
+                // посох, рог и зеркало: 1 - 1 = 0, остальные: 1 + 8 = 9
+                List.of("villager_staff", "ravager_horn", "illusion_mirror")
+                        .contains(key.getKey()) ? -1.0 : 8.0,
                 AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
         meta.addAttributeModifier(Attribute.ATTACK_SPEED, new AttributeModifier(
                 new NamespacedKey(this, "legend_attack_speed"),
-                material == Material.NETHERITE_SPEAR ? -2.0 : -2.4,
+                -2.4,   // скорость атаки 4 - 2.4 = 1.6 у всех легендарок
                 AttributeModifier.Operation.ADD_NUMBER, EquipmentSlotGroup.MAINHAND));
         item.setItemMeta(meta);
         return item;
@@ -224,6 +230,36 @@ public final class SculkItems extends JavaPlugin implements Listener {
     public void onCrafter(CrafterCraftEvent event) {
         if (ourRecipe(event.getRecipe()) != null) {
             event.setCancelled(true);
+        }
+    }
+
+    // ---------- Легендарки на земле ----------
+
+    private boolean isAnyLegendary(ItemStack stack) {
+        return legendNames.keySet().stream().anyMatch(key -> has(stack, key));
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onItemSpawn(ItemSpawnEvent event) {
+        if (isAnyLegendary(event.getEntity().getItemStack())) {
+            event.getEntity().setGlowing(true); // подсветка
+        }
+    }
+
+    /** Легендарки притягиваются раньше обычных предметов и с расстояния 2 блоков. */
+    private void pullLegendaries() {
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            if (player.isDead() || player.getGameMode() == GameMode.SPECTATOR
+                    || player.getInventory().firstEmpty() == -1) continue;
+            for (Item item : player.getWorld().getNearbyEntitiesByType(
+                    Item.class, player.getLocation(), 2.0)) {
+                if (item.getTicksLived() < 5 || !isAnyLegendary(item.getItemStack())) continue;
+                // Только что выброшенное своими руками сразу не возвращаем
+                if (player.getUniqueId().equals(item.getThrower())
+                        && item.getTicksLived() < 40) continue;
+                item.setPickupDelay(0);
+                item.teleport(player.getLocation());
+            }
         }
     }
 

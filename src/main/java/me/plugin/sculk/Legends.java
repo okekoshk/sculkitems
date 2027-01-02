@@ -1,5 +1,6 @@
 package me.plugin.sculk;
 
+import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -76,7 +77,7 @@ public final class Legends implements Listener {
     Legends(SculkItems plugin) {
         this.plugin = plugin;
         for (String id : List.of("reaper_scythe", "poseidon_trident", "midas_sword",
-                "ravager_horn", "villager_staff", "warden_lantern", "nautilus_spear")) {
+                "ravager_horn", "villager_staff", "warden_lantern", "nautilus_spear", "poison_dagger")) {
             keys.put(id, new NamespacedKey(plugin, id));
         }
         thrownKey = new NamespacedKey(plugin, "thrown_trident");
@@ -97,6 +98,7 @@ public final class Legends implements Listener {
             case "ravager_horn" -> "Рог Разорителя";
             case "villager_staff" -> "Посох Жителя";
             case "warden_lantern" -> "Фонарь Вардена";
+            case "poison_dagger" -> "Отравленный Кинжал";
             default -> "Копьё Наутилуса";
         };
     }
@@ -116,12 +118,17 @@ public final class Legends implements Listener {
             case "staff" -> item("villager_staff");
             case "lantern" -> item("warden_lantern");
             case "spear" -> item("nautilus_spear");
+            case "dagger" -> item("poison_dagger");
             default -> null;
         };
     }
 
     private ItemStack item(String id) {
         return switch (id) {
+            case "poison_dagger" -> build(id, Material.IRON_SWORD, NamedTextColor.GREEN,
+                    "ПКМ: ядовитое облако (радиус 4 блока)", "Отравление II для врагов",
+                    "Длительность 15 сек, перезарядка 35 сек",
+                    "Токсин: 10% наложить отравление I на 5 сек");
             case "reaper_scythe" -> build(id, Material.NETHERITE_HOE, NamedTextColor.DARK_RED,
                     "ПКМ по цели: забирает 4 сердца и отдаёт вам", "Перезарядка 60 сек");
             case "poseidon_trident" -> {
@@ -295,6 +302,8 @@ public final class Legends implements Listener {
             summon(player);
         } else if (is(item, "warden_lantern")) {
             transform(player);
+        } else if (is(item, "poison_dagger")) {
+            poisonCloud(player);
         }
     }
 
@@ -302,6 +311,12 @@ public final class Legends implements Listener {
         if (holds(player, "villager_staff")) beam(player);
         if (holds(player, "nautilus_spear")) dash(player);
         if (holds(player, "warden_lantern")) swing(player);
+    }
+
+    // У посоха 0 урона, поэтому удар по цели ловим отдельно
+    @EventHandler
+    public void onAttack(PrePlayerAttackEntityEvent event) {
+        if (holds(event.getPlayer(), "villager_staff")) beam(event.getPlayer());
     }
 
     // Копьё бьёт уколом, поэтому дополнительно ловим взмах руки
@@ -419,6 +434,11 @@ public final class Legends implements Listener {
                         && ThreadLocalRandom.current().nextDouble() < 0.25) {
                     lightning(living);
                 }
+                // Пассивный токсин кинжала
+                if (holds(player, "poison_dagger") && victim instanceof LivingEntity living
+                        && ThreadLocalRandom.current().nextDouble() < 0.10) {
+                    living.addPotionEffect(new PotionEffect(PotionEffectType.POISON, 100, 0));
+                }
                 // Следующий тик, чтобы способность не наложилась на этот удар
                 Bukkit.getScheduler().runTaskLater(plugin, () -> leftClick(player), 1L);
             }
@@ -527,6 +547,34 @@ public final class Legends implements Listener {
             hurt(target, amount, DamageType.PLAYER_EXPLOSION, player);
             target.setVelocity(velocity);
         });
+    }
+
+    // ---------- Кинжал ----------
+
+    private void poisonCloud(Player player) {
+        if (!ready(player, "cloud", 35)) return;
+        Location center = player.getLocation().add(0, 0.5, 0);
+        center.getWorld().playSound(center, Sound.ENTITY_SPLASH_POTION_BREAK, 1.5f, 0.6f);
+
+        new org.bukkit.scheduler.BukkitRunnable() {
+            private int seconds = 15; // облако пропадает через 15 сек
+
+            @Override
+            public void run() {
+                if (seconds-- <= 0) {
+                    cancel();
+                    return;
+                }
+                center.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, center, 150,
+                        2.2, 0.8, 2.2, 0);
+                for (LivingEntity target : center.getNearbyLivingEntities(4)) {
+                    if (isTarget(target, player)) {
+                        target.addPotionEffect(
+                                new PotionEffect(PotionEffectType.POISON, 60, 1));
+                    }
+                }
+            }
+        }.runTaskTimer(plugin, 0L, 20L);
     }
 
     // ---------- Копьё ----------
