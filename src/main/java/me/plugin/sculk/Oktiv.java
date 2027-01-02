@@ -14,7 +14,7 @@ import java.util.concurrent.ThreadLocalRandom;
 /** /oktiv - сундук с Отравленным Кинжалом в случайном месте на поверхности. */
 public final class Oktiv implements CommandExecutor {
 
-    private static final int RADIUS = 10_000;
+    private static final int RADIUS = 2_000;
 
     private final Legends legends;
 
